@@ -3,12 +3,34 @@
 FastAPI service (Python 3.13, uv, SQLAlchemy 2).
 
 ```bash
-UV_PYTHON_DOWNLOADS=never uv sync --frozen --python 3.13
+UV_PYTHON_DOWNLOADS=never uv sync --frozen --python 3.13   # install exactly what uv.lock pins
 cp .env.example .env         # then set CARAPI_API_KEYS (see Auth); loads seed/cars.csv
 uv run --no-sync carapi      # dev server on :8000 (reload)
 uv run --no-sync pytest
 uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
 uv run --no-sync mypy src tests
+```
+
+## Dependencies
+`uv.lock` pins every package version; commit it with any `pyproject.toml` change.
+
+| Command | Use when | Behaviour |
+|---|---|---|
+| `uv sync --frozen` | fresh clone, broken `.venv` | installs exactly `uv.lock`; never re-resolves or edits the lock |
+| `uv sync --frozen --no-dev` | Docker / production | same, without pytest/ruff/mypy |
+| `uv sync --locked` | CI | fails if `uv.lock` is out of date with `pyproject.toml` |
+| `uv add <pkg>` / `uv add --dev <pkg>` | adding a dependency | updates `pyproject.toml` + `uv.lock` + `.venv` |
+| `uv lock --upgrade` | bumping versions | re-resolves to the newest allowed versions |
+
+`--frozen` trusts the lock as-is: a package added to `pyproject.toml` by hand (without `uv lock`) is silently skipped — use `uv add`, or `--locked` to catch it.
+Use `uv run --frozen <cmd>` to run without the implicit sync/re-lock.
+
+Docker (dependency layer cached until `uv.lock` changes):
+```dockerfile
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY src/ src/
+RUN uv sync --frozen --no-dev
 ```
 
 ## Config
